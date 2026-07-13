@@ -49,6 +49,10 @@ export const COLORS = {
     border: '#2d3348',
     text: '#e5e7eb',
   },
+  // Tentative/final distance annotation drawn near a node (Dijkstra). Kept
+  // top-level rather than nested under `node` since it's a separate visual
+  // element (a label beside the node), not a node fill/stroke state.
+  distanceLabel: '#fbbf24',
 };
 
 export const NODE_RADIUS = 22;

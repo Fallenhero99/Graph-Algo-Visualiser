@@ -4,6 +4,7 @@ import { AnimationEngine } from './animationEngine.js';
 import { NodeState, EdgeState } from './constants.js';
 import { bfs } from './algorithms/bfs.js';
 import { dfs } from './algorithms/dfs.js';
+import { dijkstra } from './algorithms/dijkstra.js';
 
 const canvas = document.getElementById('graphCanvas');
 const directedToggle = document.getElementById('directedToggle');
@@ -29,7 +30,7 @@ const engine = new AnimationEngine({
 });
 
 const DEFAULT_STATUS = 'Click empty canvas to add a node. Click two nodes to connect them.';
-const ALGORITHMS = { bfs, dfs };
+const ALGORITHMS = { bfs, dfs, dijkstra };
 
 let selectedSourceNode = null; // node awaiting a second click to form an edge
 let dragState = null; // { node, offsetX, offsetY, moved }
@@ -45,6 +46,7 @@ const CLICK_MOVE_THRESHOLD = 4; // px of movement before a mousedown+up counts a
 function computeHighlightState(steps, uptoIndex) {
   const nodeStates = {};
   const edgeStates = {};
+  const distanceLabels = {};
   for (let i = 0; i <= uptoIndex; i++) {
     const step = steps[i];
     if (!step) continue;
@@ -52,16 +54,18 @@ function computeHighlightState(steps, uptoIndex) {
       nodeStates[step.nodeId] = step.state;
     } else if (step.type === 'visit-edge') {
       edgeStates[step.edgeId] = step.state;
+    } else if (step.type === 'distance-update') {
+      distanceLabels[step.nodeId] = step.distance;
     } else if (step.type === 'path') {
       for (const nodeId of step.nodeIds) nodeStates[nodeId] = NodeState.PATH;
       for (const edgeId of step.edgeIds) edgeStates[edgeId] = EdgeState.PATH;
     }
   }
-  return { nodeStates, edgeStates };
+  return { nodeStates, edgeStates, distanceLabels };
 }
 
 function render() {
-  const { nodeStates, edgeStates } = computeHighlightState(engine.steps, engine.index);
+  const { nodeStates, edgeStates, distanceLabels } = computeHighlightState(engine.steps, engine.index);
   for (const id of startNodeIds) {
     if (nodeStates[id] === undefined) nodeStates[id] = NodeState.SELECTED;
   }
@@ -69,6 +73,7 @@ function render() {
     selectedNodeId: selectedSourceNode?.id ?? null,
     nodeStates,
     edgeStates,
+    distanceLabels,
   });
 }
 

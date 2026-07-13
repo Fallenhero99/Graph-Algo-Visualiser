@@ -44,7 +44,7 @@ export class GraphRenderer {
     return null;
   }
 
-  draw({ selectedNodeId = null, nodeStates = {}, edgeStates = {} } = {}) {
+  draw({ selectedNodeId = null, nodeStates = {}, edgeStates = {}, distanceLabels = {} } = {}) {
     const { ctx, width, height } = this;
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = COLORS.background;
@@ -55,11 +55,11 @@ export class GraphRenderer {
     }
     for (const node of this.graph.nodes) {
       const state = node.id === selectedNodeId ? NodeState.SELECTED : nodeStates[node.id] ?? NodeState.DEFAULT;
-      this._drawNode(node, state);
+      this._drawNode(node, state, distanceLabels[node.id]);
     }
   }
 
-  _drawNode(node, state) {
+  _drawNode(node, state, distance) {
     const { ctx } = this;
     ctx.beginPath();
     ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
@@ -74,6 +74,23 @@ export class GraphRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(node.label, node.x, node.y);
+
+    // Dijkstra's tentative/final distance, drawn as a small pill below the
+    // node so it doesn't collide with the node's own letter label. Only
+    // rendered once a distance is actually known (Infinity/unreached nodes
+    // get no annotation at all, same as their "unvisited" default color).
+    if (distance !== undefined) {
+      const label = Number.isFinite(distance) ? String(distance) : '∞';
+      const y = node.y + NODE_RADIUS + 15;
+      ctx.font = '600 11px Inter, system-ui, sans-serif';
+      const textWidth = ctx.measureText(label).width;
+      ctx.fillStyle = COLORS.background;
+      ctx.fillRect(node.x - textWidth / 2 - 5, y - 9, textWidth + 10, 18);
+      ctx.fillStyle = COLORS.distanceLabel;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, node.x, y);
+    }
   }
 
   _drawEdge(edge, state) {

@@ -27,8 +27,8 @@ js/
   animationEngine.js AnimationEngine: generic play/pause/step player over a Step[] array
   algorithms/
     bfs.js           Implemented — multi-source BFS, see in-file comment for step schema
-    dfs.js           Stubbed — same schema as bfs.js
-    dijkstra.js       Stubbed — same schema as bfs.js, plus a final 'path' step
+    dfs.js           Implemented — same schema as bfs.js, stack instead of a queue
+    dijkstra.js       Implemented — single-source weighted shortest path, adds a 'distance-update' step
     floydWarshall.js  Stubbed — drives the matrix view, not the graph view
   main.js            Wires everything together: DOM events, interaction state
 ```
@@ -62,7 +62,12 @@ js/
   `{ type: 'visit-node', nodeId, state }`,
   `{ type: 'visit-edge', edgeId, state }`,
   `{ type: 'path', nodeIds, edgeIds }` (final step, for shortest-path
-  algorithms).
+  algorithms). Dijkstra adds one more: `{ type: 'distance-update', nodeId,
+  distance }`, folded into a `distanceLabels` map the same way nodeStates/
+  edgeStates are, and rendered by `GraphRenderer` as a small pill below the
+  node (`COLORS.distanceLabel`). BFS/DFS never emit this step, so they
+  simply never populate that map — no per-algorithm branching needed in
+  the renderer.
 - **Step schema (Floyd-Warshall):**
   `{ type: 'matrix-update', i, j, k, value, state }` — drives
   `#matrixGrid` instead of the canvas. The matrix panel (`#matrixPanel`)
@@ -106,13 +111,14 @@ js/
 ## Status
 
 Done: file scaffold, graph data structure, canvas rendering (nodes, edges,
-weights, directed arrowheads, state-based coloring), interactive builder
-(add nodes/edges, drag, directed toggle, random graph generation, clear),
-generic animation engine, control panel UI (algorithm select, playback
-buttons, speed slider, matrix panel show/hide), multi-source start-node
-selection, and BFS/DFS (`js/algorithms/bfs.js`, `js/algorithms/dfs.js`)
-fully wired end-to-end — Play generates steps from the selected algorithm
-+ start nodes and animates them via `renderer.draw({ nodeStates, edgeStates })`.
+weights, directed arrowheads, state-based coloring, per-node distance-label
+pills), interactive builder (add nodes/edges, drag, directed toggle,
+random graph generation, clear), generic animation engine, control panel
+UI (algorithm select, playback buttons, speed slider, matrix panel
+show/hide), multi-source start-node selection, and BFS/DFS/Dijkstra
+(`js/algorithms/{bfs,dfs,dijkstra}.js`) fully wired end-to-end — Play
+generates steps from the selected algorithm + start nodes and animates
+them via `renderer.draw({ nodeStates, edgeStates, distanceLabels })`.
 
 `dfs.js` mirrors `bfs.js`'s structure almost exactly (same discovery/
 frontier/visited step pattern, same multi-source seeding), swapping the
@@ -124,12 +130,27 @@ are pushed in reverse order so pop order still matches the order
 `getNeighbors()` returns them in, i.e. the same left-to-right visiting
 order you'd get from a straightforward recursive DFS.
 
-Not yet implemented: Dijkstra, Floyd-Warshall (`js/algorithms/*.js` for
-those two still return `[]`), and the matrix-view step applier for
-Floyd-Warshall. Dijkstra will additionally need an end-node selection (or
-"single-source, show all shortest paths") and a `path` step at the end.
+`dijkstra.js` is single-source only — if multiple start nodes are
+selected via the same "Select Start Node(s)" UI as BFS/DFS, only the
+first is used (no multi-source formulation attempted). It extract-mins
+via a plain linear scan rather than a binary heap (fine at this demo
+scale), and whenever a relaxation improves a node's distance, it first
+emits a step reverting that node's *previous* predecessor edge back to
+`EdgeState.DEFAULT` before marking the new predecessor edge as frontier —
+otherwise every edge that was ever briefly the best guess would stay lit,
+instead of only the current best-known predecessor. Assumes non-negative
+weights (Dijkstra's precondition); a negative weight isn't detected or
+rejected, it just silently produces a wrong result — handling that
+correctly is Bellman-Ford's job, out of scope here.
 
-Next planned step: implement Dijkstra (`js/algorithms/dijkstra.js`) — it
-can reuse the same frontier/visited step pattern again, but needs a
-priority queue (by tentative distance) instead of a plain queue/stack, and
-a final `path` step tracing back from the end node once distances settle.
+Not yet implemented: Floyd-Warshall (`js/algorithms/floydWarshall.js`
+still returns `[]`) and its matrix-view step applier — it needs a
+`{ type: 'matrix-update', i, j, k, value, state }` step consumed by
+`#matrixGrid` instead of the canvas, which nothing in `main.js` handles
+yet (the matrix panel currently only shows/hides based on the algorithm
+dropdown).
+
+Next planned step: implement Floyd-Warshall (`js/algorithms/floydWarshall.js`)
+plus the matrix-grid rendering/step-applier in `main.js` — this is the
+first algorithm that doesn't drive the canvas at all, so it'll need a
+separate `renderMatrix()`-style function alongside the existing `render()`.
