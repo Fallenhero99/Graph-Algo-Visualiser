@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Graph Algorithms Visualizer</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <h1>Graph Algorithms Visualizer</h1>
+      <div class="topbar-controls">
+        <label class="toggle">
+          <input type="checkbox" id="directedToggle" />
+          <span>Directed</span>
+        </label>
+        <button id="randomGraphBtn" class="btn">Generate Random Graph</button>
+        <button id="clearGraphBtn" class="btn btn-danger">Clear</button>
+      </div>
+    </header>
+
+    <div class="main-layout">
+      <aside class="control-panel">
+        <div class="control-group">
+          <label for="algorithmSelect">Algorithm</label>
+          <select id="algorithmSelect" autocomplete="off">
+            <option value="bfs">Breadth-First Search</option>
+            <option value="dfs">Depth-First Search</option>
+            <option value="dijkstra">Dijkstra&rsquo;s Shortest Path</option>
+            <option value="floydWarshall">Floyd-Warshall</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Start Node(s)</span>
+          <button id="selectSourcesBtn" class="btn">Select Start Node(s)</button>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Playback</span>
+          <div class="playback-buttons">
+            <button id="stepBackBtn" class="btn icon-btn" title="Step back">&#9198;</button>
+            <button id="playPauseBtn" class="btn icon-btn" title="Play / Pause">&#9654;</button>
+            <button id="stepForwardBtn" class="btn icon-btn" title="Step forward">&#9197;</button>
+            <button id="resetBtn" class="btn icon-btn" title="Reset">&#8634;</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label for="speedSlider">Speed</label>
+          <input type="range" id="speedSlider" min="1" max="10" value="5" />
+        </div>
+
+        <div class="control-group status-group">
+          <span class="control-label">Status</span>
+          <p id="statusText" class="status-text">Click empty canvas to add a node. Click two nodes to connect them.</p>
+        </div>
+      </aside>
+
+      <main class="canvas-area">
+        <canvas id="graphCanvas"></canvas>
+      </main>
+
+      <aside id="matrixPanel" class="matrix-panel hidden">
+        <h2>Distance Matrix</h2>
+        <div id="matrixGrid" class="matrix-grid"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
