@@ -29,7 +29,7 @@ js/
     bfs.js           Implemented — multi-source BFS, see in-file comment for step schema
     dfs.js           Implemented — same schema as bfs.js, stack instead of a queue
     dijkstra.js       Implemented — single-source weighted shortest path, adds a 'distance-update' step
-    floydWarshall.js  Stubbed — drives the matrix view, not the graph view
+    floydWarshall.js  Implemented — all-pairs shortest path, drives the matrix view, not the graph view
   main.js            Wires everything together: DOM events, interaction state
 ```
 
@@ -68,11 +68,27 @@ js/
   node (`COLORS.distanceLabel`). BFS/DFS never emit this step, so they
   simply never populate that map — no per-algorithm branching needed in
   the renderer.
-- **Step schema (Floyd-Warshall):**
-  `{ type: 'matrix-update', i, j, k, value, state }` — drives
-  `#matrixGrid` instead of the canvas. The matrix panel (`#matrixPanel`)
-  is hidden unless Floyd-Warshall is the selected algorithm (toggled in
-  `main.js`'s `algorithmSelect` change handler).
+- **Step schema (Floyd-Warshall):** three step types, all consumed by
+  `main.js`'s `computeMatrixState()` / `renderMatrix()`, not
+  `computeHighlightState()`/`render()`:
+  `{ type: 'matrix-init', matrix }` (first step, the adjacency-derived
+  initial dist matrix), `{ type: 'pivot', k }` (announces which
+  intermediate vertex is being processed next — highlights row k/col k),
+  `{ type: 'matrix-update', i, j, value }` (dist[i][j] just improved — only
+  emitted for actual improvements, never for unchanged cells). The matrix
+  panel (`#matrixPanel`) is shown and the canvas is dimmed
+  (`#graphCanvas.dimmed`) only while Floyd-Warshall is selected, both
+  toggled in `main.js`'s `algorithmSelect` change handler.
+- **Matrix cell values are cumulative; matrix cell *highlights* are not.**
+  `computeMatrixState(steps, uptoIndex)` folds `matrix-init`/`matrix-update`
+  into the actual dist values (persistent, like nodeStates/edgeStates), but
+  separately derives which cell(s) to highlight from *only* `steps[uptoIndex]`
+  itself (the current pivot's row/col stay highlighted for as long as
+  that `pivot` step is the most recent one seen, and the specific cell
+  from a `matrix-update` step flashes for exactly that one step). This is
+  why stepping backward past an update correctly un-flashes it instead of
+  leaving every cell that was ever updated permanently lit — the highlight
+  is a pure function of the current index, not a running accumulation.
 - **Interaction model (graph builder, in `main.js`):** click empty canvas
   → add node. Click a node, then a different node → prompt for weight →
   add edge. Click the same node twice → cancel selection. Mousedown+drag
@@ -143,14 +159,31 @@ weights (Dijkstra's precondition); a negative weight isn't detected or
 rejected, it just silently produces a wrong result — handling that
 correctly is Bellman-Ford's job, out of scope here.
 
-Not yet implemented: Floyd-Warshall (`js/algorithms/floydWarshall.js`
-still returns `[]`) and its matrix-view step applier — it needs a
-`{ type: 'matrix-update', i, j, k, value, state }` step consumed by
-`#matrixGrid` instead of the canvas, which nothing in `main.js` handles
-yet (the matrix panel currently only shows/hides based on the algorithm
-dropdown).
+`floydWarshall.js` is the only one of the four that doesn't take start
+nodes at all (all-pairs, not single-source) — `main.js` tracks this via a
+`NEEDS_START_NODE` map so the generic Play handler knows to call
+`floydWarshall(graph)` instead of `floydWarshall(graph, Array.from(startNodeIds))`,
+and to skip the "select a start node first" guard for it specifically.
+Matrix row/column indices are each node's *array position* in
+`graph.nodes` at the time the algorithm ran, not `node.id` (ids can have
+gaps after Clear/regenerate; array position can't) — this only stays
+valid because `invalidateSteps()` already wipes stale steps on any graph
+mutation, same protection BFS/DFS/Dijkstra rely on.
 
-Next planned step: implement Floyd-Warshall (`js/algorithms/floydWarshall.js`)
-plus the matrix-grid rendering/step-applier in `main.js` — this is the
-first algorithm that doesn't drive the canvas at all, so it'll need a
-separate `renderMatrix()`-style function alongside the existing `render()`.
+All four algorithms (BFS, DFS, Dijkstra, Floyd-Warshall) are now
+implemented and wired end-to-end. What's left is polish/edge cases rather
+than new algorithms: e.g. disabling graph-builder interactions while an
+animation is actively playing, handling disconnected/empty graphs more
+gracefully in the UI (the algorithms themselves already degrade
+correctly — unreachable nodes just never get steps), and an end-node
+picker for Dijkstra if a "path to a specific node" mode is wanted instead
+of "shortest path to everything."
+
+One tooling note for future verification sessions: in this dev sandbox,
+`getComputedStyle(canvas).opacity` does not reflect either CSS-cascade or
+even direct inline `style.opacity` changes on the `#graphCanvas` element
+specifically (other properties like `cursor`/`display`/`width` compute
+correctly, and `element.matches()` confirms the `.dimmed` rule's selector
+and specificity are correct) — this looks like a headless-environment
+quirk with canvas opacity compositing, not a real bug. It was cross-checked
+via `classList`/`.matches()`/direct rule inspection instead.

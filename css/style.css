@@ -134,6 +134,12 @@ select {
   height: 100%;
   display: block;
   cursor: crosshair;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
+#graphCanvas.dimmed {
+  opacity: 0.35;
 }
 
 .matrix-panel {
@@ -171,6 +177,12 @@ select {
   border-radius: 4px;
   font-size: 0.75rem;
   border: 1px solid var(--panel-border);
+}
+
+.matrix-cell.header {
+  background: var(--panel-border);
+  color: var(--text);
+  font-weight: 700;
 }
 
 .btn {

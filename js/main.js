@@ -1,10 +1,11 @@
 import { Graph } from './graph.js';
 import { GraphRenderer } from './render.js';
 import { AnimationEngine } from './animationEngine.js';
-import { NodeState, EdgeState } from './constants.js';
+import { NodeState, EdgeState, CellState, COLORS } from './constants.js';
 import { bfs } from './algorithms/bfs.js';
 import { dfs } from './algorithms/dfs.js';
 import { dijkstra } from './algorithms/dijkstra.js';
+import { floydWarshall } from './algorithms/floydWarshall.js';
 
 const canvas = document.getElementById('graphCanvas');
 const directedToggle = document.getElementById('directedToggle');
@@ -13,6 +14,7 @@ const clearGraphBtn = document.getElementById('clearGraphBtn');
 const algorithmSelect = document.getElementById('algorithmSelect');
 const selectSourcesBtn = document.getElementById('selectSourcesBtn');
 const matrixPanel = document.getElementById('matrixPanel');
+const matrixGrid = document.getElementById('matrixGrid');
 const statusText = document.getElementById('statusText');
 const speedSlider = document.getElementById('speedSlider');
 const playPauseBtn = document.getElementById('playPauseBtn');
@@ -26,11 +28,14 @@ const renderer = new GraphRenderer(canvas, graph, { onResize: () => render() });
 const engine = new AnimationEngine({
   steps: [],
   speed: Number(speedSlider.value),
-  onStepChange: () => render(),
+  onStepChange: () => updateView(),
 });
 
 const DEFAULT_STATUS = 'Click empty canvas to add a node. Click two nodes to connect them.';
-const ALGORITHMS = { bfs, dfs, dijkstra };
+const ALGORITHMS = { bfs, dfs, dijkstra, floydWarshall };
+// Floyd-Warshall is all-pairs, not single-source -- it ignores start nodes
+// entirely, unlike the other three which all need at least one.
+const NEEDS_START_NODE = { bfs: true, dfs: true, dijkstra: true, floydWarshall: false };
 
 let selectedSourceNode = null; // node awaiting a second click to form an edge
 let dragState = null; // { node, offsetX, offsetY, moved }
@@ -75,6 +80,83 @@ function render() {
     edgeStates,
     distanceLabels,
   });
+}
+
+// Folds Floyd-Warshall's matrix-init/pivot/matrix-update steps into the
+// current dist matrix values (cumulative -- those are real data that
+// persists) plus which cell should be highlighted for exactly this step
+// (NOT cumulative -- highlights are meant to be transient, so stepping
+// past a pivot/update lets earlier cells settle back to neutral instead of
+// staying lit forever, matching "cells that don't change stay neutral").
+function computeMatrixState(steps, uptoIndex) {
+  let matrix = null;
+  let currentPivot = null;
+  for (let i = 0; i <= uptoIndex; i++) {
+    const step = steps[i];
+    if (!step) continue;
+    if (step.type === 'matrix-init') {
+      matrix = step.matrix.map((row) => row.slice());
+    } else if (step.type === 'pivot') {
+      currentPivot = step.k;
+    } else if (step.type === 'matrix-update' && matrix) {
+      matrix[step.i][step.j] = step.value;
+    }
+  }
+
+  const currentStep = steps[uptoIndex];
+  const flashCell = currentStep?.type === 'matrix-update' ? { i: currentStep.i, j: currentStep.j } : null;
+
+  return { matrix, currentPivot, flashCell };
+}
+
+function makeMatrixCell(text, { header = false, state = null } = {}) {
+  const cell = document.createElement('div');
+  cell.className = header ? 'matrix-cell header' : 'matrix-cell';
+  cell.textContent = text;
+  if (state) {
+    cell.style.background = COLORS.cell[state];
+    cell.style.color = COLORS.cell.text;
+    cell.style.borderColor = COLORS.cell.border;
+  }
+  return cell;
+}
+
+// Matrix row/column indices are graph.nodes' *array position*, assigned
+// when floydWarshall(graph) ran -- this only stays valid as long as the
+// graph hasn't been mutated since, which invalidateSteps() already
+// guarantees (any add/clear/regenerate wipes engine.steps immediately).
+function renderMatrix() {
+  const { matrix, currentPivot, flashCell } = computeMatrixState(engine.steps, engine.index);
+  matrixGrid.innerHTML = '';
+  if (!matrix) return;
+
+  const n = graph.nodes.length;
+  matrixGrid.style.gridTemplateColumns = `repeat(${n + 1}, 1fr)`;
+
+  matrixGrid.appendChild(makeMatrixCell('', { header: true }));
+  for (const node of graph.nodes) {
+    matrixGrid.appendChild(makeMatrixCell(node.label, { header: true }));
+  }
+
+  for (let i = 0; i < n; i++) {
+    matrixGrid.appendChild(makeMatrixCell(graph.nodes[i].label, { header: true }));
+    for (let j = 0; j < n; j++) {
+      const value = matrix[i][j];
+      const text = Number.isFinite(value) ? String(value) : '∞';
+      let state = CellState.UNCHANGED;
+      if (flashCell && flashCell.i === i && flashCell.j === j) {
+        state = CellState.UPDATED;
+      } else if (currentPivot !== null && (i === currentPivot || j === currentPivot)) {
+        state = CellState.CURRENT;
+      }
+      matrixGrid.appendChild(makeMatrixCell(text, { state }));
+    }
+  }
+}
+
+function updateView() {
+  render();
+  renderMatrix();
 }
 
 function getCanvasPos(e) {
@@ -220,7 +302,11 @@ clearGraphBtn.addEventListener('click', () => {
 });
 
 algorithmSelect.addEventListener('change', () => {
-  matrixPanel.classList.toggle('hidden', algorithmSelect.value !== 'floydWarshall');
+  const isFloydWarshall = algorithmSelect.value === 'floydWarshall';
+  matrixPanel.classList.toggle('hidden', !isFloydWarshall);
+  // Floyd-Warshall's primary view is the matrix panel, not the graph --
+  // dim the canvas rather than highlighting nodes/edges it never touches.
+  canvas.classList.toggle('dimmed', isFloydWarshall);
   invalidateSteps();
 });
 
@@ -248,11 +334,11 @@ playPauseBtn.addEventListener('click', () => {
       setStatus(`${algorithmSelect.options[algorithmSelect.selectedIndex].text} animation isn't implemented yet.`);
       return;
     }
-    if (startNodeIds.size === 0) {
+    if (NEEDS_START_NODE[algorithmName] && startNodeIds.size === 0) {
       setStatus('Select at least one start node ("Select Start Node(s)") before running.');
       return;
     }
-    const steps = runAlgorithm(graph, Array.from(startNodeIds));
+    const steps = NEEDS_START_NODE[algorithmName] ? runAlgorithm(graph, Array.from(startNodeIds)) : runAlgorithm(graph);
     if (steps.length === 0) {
       setStatus('Nothing to animate — add some nodes and edges first.');
       return;
